@@ -1766,6 +1766,7 @@ function patchGenericHtml5Video(ast) {
 
 function patchVideoAiRequests(ast) {
   let requestMetadataPatches = 0;
+  let baselineScopeGuards = 0;
   let originalTextPatches = 0;
   let playerStateGuards = 0;
   let streamBucketPatches = 0;
@@ -1813,9 +1814,18 @@ function patchVideoAiRequests(ast) {
   });
   traverse(ast, {
     ClassMethod(methodPath) {
-      if (!t.isIdentifier(methodPath.node.key, { name: "dispatchTranslate" }))
-        return;
+      const method = methodPath.node.key.name;
+      if (!["dispatchTranslate", "backfillBaseline"].includes(method)) return;
       methodPath.traverse({
+        ArrowFunctionExpression(callbackPath) {
+          if (method !== "dispatchTranslate" || !callbackPath.parentPath.isCallExpression()) return;
+          const callee = callbackPath.parentPath.node.callee;
+          const body = callbackPath.node.body;
+          if (t.isMemberExpression(callee) && t.isIdentifier(callee.property, { name: "every" }) &&
+              t.isBinaryExpression(body, { operator: "!==" }) && t.isStringLiteral(body.left, { value: "ok" })) {
+            callbackPath.node.body = parser.parseExpression(`(${generate(body).code} && !/^(?:superseded|aborted|cancelled)$/i.test(${generate(body.right).code}))`);
+          }
+        },
         CallExpression(callPath) {
           const callee = callPath.node.callee;
           if (
@@ -1825,6 +1835,38 @@ function patchVideoAiRequests(ast) {
             return;
           const request = callPath.node.arguments[0];
           if (!t.isObjectExpression(request)) return;
+          const statement = callPath.getStatementParent();
+          const requestTry = statement.findParent((parent) => parent.isTryStatement());
+          requestTry.insertBefore(parseStatements(`
+            const lexihaloRequestVideo = this.id;
+            const lexihaloRequestGeneration = this.translationGeneration;
+            const lexihaloRequestEngine = this.engine;
+            const lexihaloRequestLanguage = this.to;
+            const lexihaloRequestFrom = this.from;
+            const lexihaloRequestTrack = this.activeLang;
+            const lexihaloRequestWhisper = this.endableWhisper;
+            const lexihaloObsolete = () => this.isDestroyed || this.id !== lexihaloRequestVideo ||
+                this.translationGeneration !== lexihaloRequestGeneration ||
+                this.engine !== lexihaloRequestEngine || this.to !== lexihaloRequestLanguage ||
+                this.from !== lexihaloRequestFrom || this.activeLang !== lexihaloRequestTrack ||
+                this.endableWhisper !== lexihaloRequestWhisper;
+          `));
+          const obsoleteGuard = () => parseStatements(`
+            if (lexihaloObsolete()) {
+              ${method === "dispatchTranslate" ? `
+                if (this.id === lexihaloRequestVideo && this.translationGeneration === lexihaloRequestGeneration) {
+                  this.translatingIdx = this.translatingIdx.filter(idx => !i.includes(idx));
+                }
+              ` : ""}
+              return;
+            }
+          `);
+          statement.insertAfter(obsoleteGuard());
+          requestTry.get("handler.body").unshiftContainer("body", obsoleteGuard());
+          if (method === "backfillBaseline") {
+            baselineScopeGuards += 1;
+            return;
+          }
           request.properties.push(
             t.objectProperty(
               t.identifier("requestGroup"),
@@ -1846,7 +1888,31 @@ function patchVideoAiRequests(ast) {
           requestMetadataPatches += 1;
         },
         ObjectExpression(objectPath) {
+          if (method !== "dispatchTranslate") return;
           const properties = objectPath.node.properties;
+          const failure = properties.find((property) =>
+            t.isObjectProperty(property) &&
+            t.isIdentifier(property.key, { name: "message" }) &&
+            t.isMemberExpression(property.value) &&
+            t.isIdentifier(property.value.property, { name: "message" }) &&
+            t.isMemberExpression(property.value.object) && property.value.object.computed,
+          );
+          if (failure) {
+            const aiText = properties.find((property) =>
+              t.isObjectProperty(property) && t.isIdentifier(property.key, { name: "AITranslation" }),
+            );
+            if (aiText) aiText.value = t.identifier("undefined");
+            failure.value = parser.parseExpression(
+              `(/^(?:superseded|aborted|cancelled)$/i.test(${generate(failure.value).code}) ? undefined : ${generate(failure.value).code})`,
+            );
+          }
+          const mergedAiText = properties.find((property) =>
+            t.isObjectProperty(property) && t.isIdentifier(property.key, { name: "AITranslation" }) &&
+            t.isMemberExpression(property.value) && t.isIdentifier(property.value.property, { name: "AITranslation" }),
+          );
+          if (mergedAiText) {
+            mergedAiText.value = parser.parseExpression(`${generate(mergedAiText.value).code} || e.AITranslation`);
+          }
           const textProperty = properties.find(
             (property) =>
               t.isObjectProperty(property) &&
@@ -2026,6 +2092,8 @@ function patchVideoAiRequests(ast) {
     throw new Error(
       `video: expected one AI request metadata patch, got ${requestMetadataPatches}`,
     );
+  if (baselineScopeGuards !== 1)
+    throw new Error(`video: expected one baseline scope guard, got ${baselineScopeGuards}`);
   if (originalTextPatches < 1)
     throw new Error("video: repaired subtitle originalText was not preserved");
 }

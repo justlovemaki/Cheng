@@ -12,7 +12,7 @@ const providerEvents = new Map();
 const provider = {
   event: { on: (name, callback) => providerEvents.set(name, callback) },
   id: 'ph:test', platform: 'html5', lines: [],
-  load: async () => {}, dispatchTranslate() {}, backfillBaseline() {}, drivePretranslate() {},
+  load: async () => {}, dispatchTranslate() {}, backfillBaseline() {}, drivePretranslate() {}, pretranslate() {},
 };
 const window = {
   captionProvider: provider, setTimeout, clearTimeout, setInterval, clearInterval,

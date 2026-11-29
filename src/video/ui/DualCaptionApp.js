@@ -791,9 +791,12 @@ export function recoverDualCaptionApp(dependencies) {
       aiLineInFlight = Boolean(
         d && captionProvider.translatingIdx.includes(d.idx),
       ),
-      aiWaitingText = String(c.language.interface || "").startsWith("zh")
-        ? "等待 AI 翻译…"
-        : "Waiting for AI translation…";
+      translatedSubtitle = d?.AITranslation || d?.translation,
+      translationFailed = Boolean(!translatedSubtitle && !aiLineInFlight &&
+        (d?.message || captionProvider.hasExhaustedTranslation?.(d))),
+      chineseInterface = String(c.language.interface || "").startsWith("zh"),
+      waitingText = chineseInterface ? "等待翻译…" : "Waiting for translation…",
+      failedText = chineseInterface ? "翻译暂不可用" : "Translation unavailable";
     return (0, jsxRuntime.jsx)(Qw, {
       children: (0, jsxRuntime.jsxs)("div", {
         ref: b,
@@ -1083,18 +1086,8 @@ export function recoverDualCaptionApp(dependencies) {
                           s.secondary.fontFamily,
                           `lt-${s.native}`,
                           {
-                            error:
-                              !E &&
-                              (null == d ? void 0 : d.message) &&
-                              !aiLineInFlight,
-                            "ai-loading":
-                              !E &&
-                              E_(l) &&
-                              aiLineInFlight &&
-                              !(
-                                (null == d ? void 0 : d.AITranslation) ||
-                                (null == d ? void 0 : d.translation)
-                              ),
+                            error: !E && translationFailed,
+                            "ai-loading": !E && E_(l) && aiLineInFlight && !translatedSubtitle,
                           },
                         ),
                         style: DA({}, ue.secondaryCSS),
@@ -1102,15 +1095,16 @@ export function recoverDualCaptionApp(dependencies) {
                           ? null == d
                             ? void 0
                             : d.text
-                          : (null == d ? void 0 : d.AITranslation) ||
-                            (null == d ? void 0 : d.translation) ||
-                            (d && d.idx < 0
+                          : translatedSubtitle ||
+                            (!d || d.idx < 0
                               ? ""
-                              : l
-                                ? aiLineInFlight
-                                  ? `${null == l ? void 0 : l.name} ${m("ai_translating")}`
-                                  : aiWaitingText
-                                : "----"),
+                              : translationFailed
+                                ? failedText
+                                : l
+                                  ? aiLineInFlight
+                                    ? `${l.name} ${m("ai_translating")}`
+                                    : waitingText
+                                  : "----"),
                       }),
                   ],
                 }),

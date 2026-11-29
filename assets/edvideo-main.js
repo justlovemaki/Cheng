@@ -49949,6 +49949,22 @@ lexihaloRunOutsideChallenge(() => {
               count: e.length,
               inflight: this.translatingIdx.length,
             });
+          const lexihaloRequestVideo = this.id;
+          const lexihaloRequestGeneration = this.translationGeneration;
+          const lexihaloRequestEngine = this.engine;
+          const lexihaloRequestLanguage = this.to;
+          const lexihaloRequestFrom = this.from;
+          const lexihaloRequestTrack = this.activeLang;
+          const lexihaloRequestWhisper = this.endableWhisper;
+          const lexihaloObsolete = () =>
+            this.isDestroyed ||
+            this.id !== lexihaloRequestVideo ||
+            this.translationGeneration !== lexihaloRequestGeneration ||
+            this.engine !== lexihaloRequestEngine ||
+            this.to !== lexihaloRequestLanguage ||
+            this.from !== lexihaloRequestFrom ||
+            this.activeLang !== lexihaloRequestTrack ||
+            this.endableWhisper !== lexihaloRequestWhisper;
           try {
             const i = null != (t = this.detectBatchLanguage(r)) ? t : this.from,
               a = yield extensionClient.translateWithEngine({
@@ -49966,6 +49982,15 @@ lexihaloRunOutsideChallenge(() => {
                 },
                 requestGeneration: this.translationGeneration || 0,
               });
+            if (lexihaloObsolete()) {
+              if (
+                this.id === lexihaloRequestVideo &&
+                this.translationGeneration === lexihaloRequestGeneration
+              ) {
+                this.translatingIdx = this.translatingIdx.filter((idx) => !i.includes(idx));
+              }
+              return;
+            }
             if (
               (Ht("[pretranslate.result]", {
                 translateLines: a,
@@ -49974,7 +49999,11 @@ lexihaloRunOutsideChallenge(() => {
               this.isDestroyed)
             )
               return;
-            a.length && a.every((e) => "ok" !== e.message) && (this.pretransFailedAt = Date.now());
+            a.length &&
+              a.every(
+                (e) => "ok" !== e.message && !/^(?:superseded|aborted|cancelled)$/i.test(e.message),
+              ) &&
+              (this.pretransFailedAt = Date.now());
             const o = [],
               s = e.map((e, t) => {
                 var r, i;
@@ -49994,9 +50023,11 @@ lexihaloRunOutsideChallenge(() => {
                 }
                 {
                   const n = Rf(qf({}, e), {
-                    AITranslation: a[t].translation,
+                    AITranslation: undefined,
                     translateEngine: null == (i = this.engine) ? void 0 : i._id,
-                    message: a[t].message,
+                    message: /^(?:superseded|aborted|cancelled)$/i.test(a[t].message)
+                      ? undefined
+                      : a[t].message,
                   });
                   return o.push(e.idx), n;
                 }
@@ -50010,7 +50041,7 @@ lexihaloRunOutsideChallenge(() => {
                   return n
                     ? Rf(qf({}, e), {
                         text: n.text || e.text,
-                        AITranslation: n.AITranslation,
+                        AITranslation: n.AITranslation || e.AITranslation,
                         translateEngine: n.translateEngine,
                         message: n.message,
                         translation: n.translation || e.translation,
@@ -50043,6 +50074,15 @@ lexihaloRunOutsideChallenge(() => {
               } catch (e) {}
             }
           } catch (e) {
+            if (lexihaloObsolete()) {
+              if (
+                this.id === lexihaloRequestVideo &&
+                this.translationGeneration === lexihaloRequestGeneration
+              ) {
+                this.translatingIdx = this.translatingIdx.filter((idx) => !i.includes(idx));
+              }
+              return;
+            }
             Wt("[pretranslate.dispatch] Translation failed", e),
               (this.pretransFailedAt = Date.now()),
               (this.translatingIdx = this.translatingIdx.filter((e) => !i.includes(e)));
@@ -50066,6 +50106,22 @@ lexihaloRunOutsideChallenge(() => {
           this.baselineInflight = !0;
           const o = a,
             s = this.to;
+          const lexihaloRequestVideo = this.id;
+          const lexihaloRequestGeneration = this.translationGeneration;
+          const lexihaloRequestEngine = this.engine;
+          const lexihaloRequestLanguage = this.to;
+          const lexihaloRequestFrom = this.from;
+          const lexihaloRequestTrack = this.activeLang;
+          const lexihaloRequestWhisper = this.endableWhisper;
+          const lexihaloObsolete = () =>
+            this.isDestroyed ||
+            this.id !== lexihaloRequestVideo ||
+            this.translationGeneration !== lexihaloRequestGeneration ||
+            this.engine !== lexihaloRequestEngine ||
+            this.to !== lexihaloRequestLanguage ||
+            this.from !== lexihaloRequestFrom ||
+            this.activeLang !== lexihaloRequestTrack ||
+            this.endableWhisper !== lexihaloRequestWhisper;
           try {
             const t = o.map((e) => e.text),
               r = null != (e = this.detectBatchLanguage(t)) ? e : this.from,
@@ -50077,6 +50133,9 @@ lexihaloRunOutsideChallenge(() => {
                 cacheScope: "subtitle",
                 useCache: !0,
               });
+            if (lexihaloObsolete()) {
+              return;
+            }
             if (this.isDestroyed) return;
             const l = new Map(),
               c = new Set();
@@ -50112,6 +50171,9 @@ lexihaloRunOutsideChallenge(() => {
                 forceUpdate: !0,
               });
           } catch (e) {
+            if (lexihaloObsolete()) {
+              return;
+            }
             (this.baselineFailedAt = Date.now()), Wt("[backfillBaseline] failed", e);
           } finally {
             this.baselineInflight = !1;
@@ -71625,9 +71687,15 @@ lexihaloRunOutsideChallenge(() => {
         }, [sourceLanguage, translationLanguage]);
         const { showAd: qe } = OA(captionProvider.platform),
           aiLineInFlight = Boolean(d && captionProvider.translatingIdx.includes(d.idx)),
-          aiWaitingText = String(c.language.interface || "").startsWith("zh")
-            ? "等待 AI 翻译…"
-            : "Waiting for AI translation…";
+          translatedSubtitle = d?.AITranslation || d?.translation,
+          translationFailed = Boolean(
+            !translatedSubtitle &&
+              !aiLineInFlight &&
+              (d?.message || captionProvider.hasExhaustedTranslation?.(d)),
+          ),
+          chineseInterface = String(c.language.interface || "").startsWith("zh"),
+          waitingText = chineseInterface ? "等待翻译…" : "Waiting for translation…",
+          failedText = chineseInterface ? "翻译暂不可用" : "Translation unavailable";
         return (0, jsxRuntime.jsx)(Qw, {
           children: (0, jsxRuntime.jsxs)("div", {
             ref: b,
@@ -71910,15 +71978,8 @@ lexihaloRunOutsideChallenge(() => {
                               s.secondary.fontFamily,
                               `lt-${s.native}`,
                               {
-                                error: !E && (null == d ? void 0 : d.message) && !aiLineInFlight,
-                                "ai-loading":
-                                  !E &&
-                                  E_(l) &&
-                                  aiLineInFlight &&
-                                  !(
-                                    (null == d ? void 0 : d.AITranslation) ||
-                                    (null == d ? void 0 : d.translation)
-                                  ),
+                                error: !E && translationFailed,
+                                "ai-loading": !E && E_(l) && aiLineInFlight && !translatedSubtitle,
                               },
                             ),
                             style: DA({}, ue.secondaryCSS),
@@ -71926,15 +71987,16 @@ lexihaloRunOutsideChallenge(() => {
                               ? null == d
                                 ? void 0
                                 : d.text
-                              : (null == d ? void 0 : d.AITranslation) ||
-                                (null == d ? void 0 : d.translation) ||
-                                (d && d.idx < 0
+                              : translatedSubtitle ||
+                                (!d || d.idx < 0
                                   ? ""
-                                  : l
-                                    ? aiLineInFlight
-                                      ? `${null == l ? void 0 : l.name} ${m("ai_translating")}`
-                                      : aiWaitingText
-                                    : "----"),
+                                  : translationFailed
+                                    ? failedText
+                                    : l
+                                      ? aiLineInFlight
+                                        ? `${l.name} ${m("ai_translating")}`
+                                        : waitingText
+                                      : "----"),
                           }),
                       ],
                     }),
@@ -73935,15 +73997,12 @@ lexihaloRunOutsideChallenge(() => {
                                 (0, jsxRuntime.jsx)("div", {
                                   className: "trancy-menuitem-action",
                                   children: (0, jsxRuntime.jsx)("span", {
-                                    style: {
-                                      fontSize: "12px",
-                                      fontWeight: 500,
-                                      color: batchProgress.isAllDone
-                                        ? "#10b981"
-                                        : batchProgress.running
-                                          ? "#f59e0b"
-                                          : "#9ca3af",
-                                    },
+                                    className: "lexihalo-subtitle-export-status",
+                                    "data-state": batchProgress.isAllDone
+                                      ? "done"
+                                      : batchProgress.running
+                                        ? "running"
+                                        : "idle",
                                     children: batchProgress.isAllDone
                                       ? "已就绪 (点击下载)"
                                       : batchProgress.running
@@ -74333,15 +74392,12 @@ lexihaloRunOutsideChallenge(() => {
                                     (0, jsxRuntime.jsx)("div", {
                                       className: "trancy-menuitem-action",
                                       children: (0, jsxRuntime.jsx)("span", {
-                                        style: {
-                                          fontSize: "12px",
-                                          fontWeight: 500,
-                                          color: batchProgress.isAllDone
-                                            ? "#10b981"
-                                            : batchProgress.running
-                                              ? "#f59e0b"
-                                              : "#9ca3af",
-                                        },
+                                        className: "lexihalo-subtitle-export-status",
+                                        "data-state": batchProgress.isAllDone
+                                          ? "done"
+                                          : batchProgress.running
+                                            ? "running"
+                                            : "idle",
                                         children: batchProgress.isAllDone
                                           ? "已就绪"
                                           : batchProgress.running
@@ -75727,9 +75783,16 @@ lexihaloRunOutsideChallenge(() => {
     youtubeNativeCaptionWasEnabled = false;
   };
 
+  // Google Translate and Gemini can both report provider "Google".
+  // The built-in MT engines must use the provider's machine-translation scheduler.
+  const isBuiltInMt = (engine) =>
+    ["google-translate", "microsoft-translate"].some((id) =>
+      [engine?._id, engine?.model, engine?.providerId].includes(id),
+    );
   const isAiEngine = (engine) =>
     Boolean(
-      engine?.model &&
+      !isBuiltInMt(engine) &&
+        engine?.model &&
         (String(engine._id || "").startsWith("byok-") ||
           ["OpenAI", "OpenRouter", "DeepSeek", "Google", "Anthropic", "Custom", "AI"].includes(
             engine.providerId || engine.provider,
@@ -75739,12 +75802,12 @@ lexihaloRunOutsideChallenge(() => {
   const originalDispatchTranslate = provider.dispatchTranslate.bind(provider);
   const originalBackfillBaseline = provider.backfillBaseline.bind(provider);
   const originalDrivePretranslate = provider.drivePretranslate.bind(provider);
+  const originalPretranslate = provider.pretranslate.bind(provider);
   provider.aiInflightRequests = 0;
   provider.aiInflightByGeneration = new Map();
   provider.translationGeneration = 0;
   provider.aiSeekSettledAt = 0;
   provider.aiRetryCounts = new Map();
-  provider.aiRetryEngine = "";
   provider.lexihaloAiScheduler = {
     targetLead: 18,
     initialBatch: 3,
@@ -75770,15 +75833,44 @@ lexihaloRunOutsideChallenge(() => {
     );
   };
 
+  const translationScope = () => [
+    provider.id,
+    provider.engine,
+    provider.to,
+    provider.from,
+    provider.activeLang,
+    provider.endableWhisper,
+  ];
+  const sameScope = (scope) => translationScope().every((value, i) => value === scope[i]);
+  let retryScope;
+  const invalidateTranslation = () => {
+    provider.translationGeneration += 1;
+    provider.aiInflightRequests = 0;
+    provider.translatingIdx = [];
+    provider.seekFirstBatch = true;
+    provider.pretransFailedAt = 0;
+    provider.aiRetryCounts.clear();
+    cancelGeneration();
+  };
+  const syncTranslationScope = () => {
+    if (retryScope && !sameScope(retryScope)) invalidateTranslation();
+    retryScope = translationScope();
+  };
+
   provider.dispatchTranslate = async (lines) => {
     if (!isAiEngine(provider.engine)) return originalDispatchTranslate(lines);
+    syncTranslationScope();
+    const scope = translationScope();
     const generation = provider.translationGeneration;
     const inflight = provider.aiInflightByGeneration.get(generation) || 0;
     if (inflight >= 2) return;
     provider.aiInflightByGeneration.set(generation, inflight + 1);
     provider.aiInflightRequests = inflight + 1;
+    const failuresBefore = provider.pretransFailedAt;
     try {
-      return await originalDispatchTranslate(lines);
+      const pending = originalDispatchTranslate(lines);
+      provider.event?.emit?.("changed", { current: provider.current, forceUpdate: true });
+      return await pending;
     } finally {
       const remaining = Math.max(0, (provider.aiInflightByGeneration.get(generation) || 1) - 1);
       if (remaining) provider.aiInflightByGeneration.set(generation, remaining);
@@ -75786,87 +75878,37 @@ lexihaloRunOutsideChallenge(() => {
       provider.aiInflightRequests =
         provider.aiInflightByGeneration.get(provider.translationGeneration) || 0;
 
-      const isCurrentGeneration = generation === provider.translationGeneration;
-      const lineIndices = new Set(lines.map((l) => l.idx));
-
-      // Sanitize lines in cache & current view:
-      // 1. Remove raw error strings from AITranslation / translation.
-      // 2. Clear transient "superseded/aborted" error messages caused by seeking.
-      const sanitizeList = (list) =>
-        Array.isArray(list)
-          ? list.map((item) => {
-              if (!lineIndices.has(item.idx)) return item;
-              const isAborted = /superseded|aborted|cancelled/i.test(item.message || "");
-              let clean = item;
-              if (isAborted || (!isCurrentGeneration && item.message)) {
-                clean = {
-                  ...clean,
-                  message: undefined,
-                  AITranslation:
-                    clean.AITranslation?.includes("AI 翻译失败") ||
-                    clean.AITranslation?.includes("superseded")
-                      ? undefined
-                      : clean.AITranslation,
-                  translation:
-                    clean.translation?.includes("AI 翻译失败") ||
-                    clean.translation?.includes("superseded")
-                      ? undefined
-                      : clean.translation,
-                };
-              }
-              if (
-                clean.AITranslation &&
-                (clean.AITranslation.includes("AI 翻译失败") ||
-                  clean.AITranslation.includes("superseded"))
-              ) {
-                clean = { ...clean, AITranslation: undefined };
-              }
-              if (
-                clean.translation &&
-                (clean.translation.includes("AI 翻译失败") ||
-                  clean.translation.includes("superseded"))
-              ) {
-                clean = { ...clean, translation: undefined };
-              }
-              return clean;
-            })
-          : list;
-
-      const cache = provider.captionCache?.cache;
-      if (cache instanceof Map) {
-        for (const [id, entry] of cache) {
-          if (entry) {
-            cache.set(id, {
-              ...entry,
-              lines: sanitizeList(entry.lines),
-              builtinLines: sanitizeList(entry.builtinLines),
-              whisperLines: sanitizeList(entry.whisperLines),
-            });
-          }
-        }
-      }
-
-      if (!isCurrentGeneration) {
-        // If the user seeked away while this batch was running:
-        // Do NOT block new translations, and release translatingIdx.
-        provider.pretransFailedAt = 0;
-        if (Array.isArray(provider.translatingIdx)) {
-          provider.translatingIdx = provider.translatingIdx.filter((idx) => !lineIndices.has(idx));
-        }
-      } else {
+      // The provider discards stale responses before they can touch the cache.
+      // Never clear a newer request's pending indices or failure state here.
+      if (generation === provider.translationGeneration && sameScope(scope)) {
         for (const line of lines) {
           const current = provider.lines.find((item) => item.idx === line.idx);
-          if (current?.message && !/superseded|aborted|cancelled/i.test(current.message)) {
+          if (
+            current?.message ||
+            (!current?.AITranslation && provider.pretransFailedAt !== failuresBefore)
+          ) {
             provider.aiRetryCounts.set(line.idx, (provider.aiRetryCounts.get(line.idx) || 0) + 1);
-          } else if (current?.translation || current?.AITranslation) {
+          } else if (current?.AITranslation) {
             provider.aiRetryCounts.delete(line.idx);
           }
         }
+        provider.event?.emit?.("changed", { current: provider.current, forceUpdate: true });
       }
     }
   };
 
+  provider.hasExhaustedTranslation = (line) =>
+    Boolean(
+      line &&
+        isAiEngine(provider.engine) &&
+        retryScope &&
+        sameScope(retryScope) &&
+        (provider.aiRetryCounts.get(line.idx) || 0) >= 3,
+    );
+
   provider.pretranslate = (currentIndex) => {
+    syncTranslationScope();
+    if (isBuiltInMt(provider.engine)) return originalPretranslate(currentIndex);
     const isSeeking = provider.seekFirstBatch;
     if (
       provider.isDestroyed ||
@@ -75878,11 +75920,6 @@ lexihaloRunOutsideChallenge(() => {
       return;
     const lines = provider.lines;
     if (!lines.length || currentIndex < 0) return;
-    const engineId = provider.engine?._id || "";
-    if (provider.aiRetryEngine !== engineId) {
-      provider.aiRetryEngine = engineId;
-      provider.aiRetryCounts.clear();
-    }
     const canTranslate = (line) =>
       provider.needTranslate(line) && (provider.aiRetryCounts.get(line.idx) || 0) < 3;
     const targetLead = 18;
@@ -75900,23 +75937,23 @@ lexihaloRunOutsideChallenge(() => {
       const absoluteIndex = currentIndex + firstNeeded;
       const stableStart = Math.floor(absoluteIndex / batchSize) * batchSize;
       candidates = lines
-        .slice(stableStart, Math.min(lines.length, stableStart + batchSize))
+        .slice(Math.max(currentIndex, stableStart), Math.min(limit, stableStart + batchSize))
         .filter(canTranslate);
     }
     if (candidates.length) provider.dispatchTranslate(candidates);
   };
 
   provider.drivePretranslate = () => {
+    const generation = provider.translationGeneration;
+    syncTranslationScope();
     const previous = provider.lastPretransCurrent;
     const current = provider.current;
-    if (previous >= 0 && Math.abs(current - previous) > 3000) {
-      provider.translationGeneration += 1;
-      provider.aiInflightRequests = 0;
-      provider.translatingIdx = [];
-      provider.seekFirstBatch = true;
-      provider.pretransFailedAt = 0; // Clear failure lockout immediately on seek!
-      cancelGeneration();
-    }
+    if (
+      generation === provider.translationGeneration &&
+      previous >= 0 &&
+      Math.abs(current - previous) > 3000
+    )
+      invalidateTranslation();
     const result = originalDrivePretranslate();
     // Streaming/text-track platforms already run this fallback from the
     // provider tick. Preload platforms (notably YouTube and Prime Video) were
@@ -75977,6 +76014,7 @@ lexihaloRunOutsideChallenge(() => {
     provider.aiInflightRequests = 0;
     provider.aiInflightByGeneration.clear();
     provider.aiRetryCounts.clear();
+    retryScope = undefined;
     cancelGeneration();
     if (restored) {
       provider.event?.emit?.("changed", {

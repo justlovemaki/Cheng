@@ -1979,15 +1979,12 @@ export function recoverVideoToggleButton(dependencies) {
                             (0, jsxRuntime.jsx)("div", {
                               className: "trancy-menuitem-action",
                               children: (0, jsxRuntime.jsx)("span", {
-                                style: {
-                                  fontSize: "12px",
-                                  fontWeight: 500,
-                                  color: batchProgress.isAllDone
-                                    ? "#10b981"
-                                    : batchProgress.running
-                                      ? "#f59e0b"
-                                      : "#9ca3af",
-                                },
+                                className: "lexihalo-subtitle-export-status",
+                                "data-state": batchProgress.isAllDone
+                                  ? "done"
+                                  : batchProgress.running
+                                    ? "running"
+                                    : "idle",
                                 children: batchProgress.isAllDone
                                   ? "已就绪 (点击下载)"
                                   : batchProgress.running
@@ -2414,15 +2411,12 @@ export function recoverVideoToggleButton(dependencies) {
                                 (0, jsxRuntime.jsx)("div", {
                                   className: "trancy-menuitem-action",
                                   children: (0, jsxRuntime.jsx)("span", {
-                                    style: {
-                                      fontSize: "12px",
-                                      fontWeight: 500,
-                                      color: batchProgress.isAllDone
-                                        ? "#10b981"
-                                        : batchProgress.running
-                                          ? "#f59e0b"
-                                          : "#9ca3af",
-                                    },
+                                    className: "lexihalo-subtitle-export-status",
+                                    "data-state": batchProgress.isAllDone
+                                      ? "done"
+                                      : batchProgress.running
+                                        ? "running"
+                                        : "idle",
                                     children: batchProgress.isAllDone
                                       ? "已就绪"
                                       : batchProgress.running

@@ -289,9 +289,16 @@
     youtubeNativeCaptionWasEnabled = false;
   };
 
+  // Google Translate and Gemini can both report provider "Google".
+  // The built-in MT engines must use the provider's machine-translation scheduler.
+  const isBuiltInMt = (engine) =>
+    ["google-translate", "microsoft-translate"].some(
+      (id) => [engine?._id, engine?.model, engine?.providerId].includes(id),
+    );
   const isAiEngine = (engine) =>
     Boolean(
-      engine?.model &&
+      !isBuiltInMt(engine) &&
+        engine?.model &&
         (String(engine._id || "").startsWith("byok-") ||
           [
             "OpenAI",
@@ -307,12 +314,12 @@
   const originalDispatchTranslate = provider.dispatchTranslate.bind(provider);
   const originalBackfillBaseline = provider.backfillBaseline.bind(provider);
   const originalDrivePretranslate = provider.drivePretranslate.bind(provider);
+  const originalPretranslate = provider.pretranslate.bind(provider);
   provider.aiInflightRequests = 0;
   provider.aiInflightByGeneration = new Map();
   provider.translationGeneration = 0;
   provider.aiSeekSettledAt = 0;
   provider.aiRetryCounts = new Map();
-  provider.aiRetryEngine = "";
   provider.lexihaloAiScheduler = {
     targetLead: 18,
     initialBatch: 3,
@@ -338,15 +345,40 @@
     );
   };
 
+  const translationScope = () => [
+    provider.id, provider.engine, provider.to, provider.from,
+    provider.activeLang, provider.endableWhisper,
+  ];
+  const sameScope = (scope) => translationScope().every((value, i) => value === scope[i]);
+  let retryScope;
+  const invalidateTranslation = () => {
+    provider.translationGeneration += 1;
+    provider.aiInflightRequests = 0;
+    provider.translatingIdx = [];
+    provider.seekFirstBatch = true;
+    provider.pretransFailedAt = 0;
+    provider.aiRetryCounts.clear();
+    cancelGeneration();
+  };
+  const syncTranslationScope = () => {
+    if (retryScope && !sameScope(retryScope)) invalidateTranslation();
+    retryScope = translationScope();
+  };
+
   provider.dispatchTranslate = async (lines) => {
     if (!isAiEngine(provider.engine)) return originalDispatchTranslate(lines);
+    syncTranslationScope();
+    const scope = translationScope();
     const generation = provider.translationGeneration;
     const inflight = provider.aiInflightByGeneration.get(generation) || 0;
     if (inflight >= 2) return;
     provider.aiInflightByGeneration.set(generation, inflight + 1);
     provider.aiInflightRequests = inflight + 1;
+    const failuresBefore = provider.pretransFailedAt;
     try {
-      return await originalDispatchTranslate(lines);
+      const pending = originalDispatchTranslate(lines);
+      provider.event?.emit?.("changed", { current: provider.current, forceUpdate: true });
+      return await pending;
     } finally {
       const remaining = Math.max(
         0,
@@ -357,97 +389,30 @@
       provider.aiInflightRequests =
         provider.aiInflightByGeneration.get(provider.translationGeneration) || 0;
 
-      const isCurrentGeneration = generation === provider.translationGeneration;
-      const lineIndices = new Set(lines.map((l) => l.idx));
-
-      // Sanitize lines in cache & current view:
-      // 1. Remove raw error strings from AITranslation / translation.
-      // 2. Clear transient "superseded/aborted" error messages caused by seeking.
-      const sanitizeList = (list) =>
-        Array.isArray(list)
-          ? list.map((item) => {
-              if (!lineIndices.has(item.idx)) return item;
-              const isAborted = /superseded|aborted|cancelled/i.test(
-                item.message || "",
-              );
-              let clean = item;
-              if (isAborted || (!isCurrentGeneration && item.message)) {
-                clean = {
-                  ...clean,
-                  message: undefined,
-                  AITranslation:
-                    clean.AITranslation?.includes("AI 翻译失败") ||
-                    clean.AITranslation?.includes("superseded")
-                      ? undefined
-                      : clean.AITranslation,
-                  translation:
-                    clean.translation?.includes("AI 翻译失败") ||
-                    clean.translation?.includes("superseded")
-                      ? undefined
-                      : clean.translation,
-                };
-              }
-              if (
-                clean.AITranslation &&
-                (clean.AITranslation.includes("AI 翻译失败") ||
-                  clean.AITranslation.includes("superseded"))
-              ) {
-                clean = { ...clean, AITranslation: undefined };
-              }
-              if (
-                clean.translation &&
-                (clean.translation.includes("AI 翻译失败") ||
-                  clean.translation.includes("superseded"))
-              ) {
-                clean = { ...clean, translation: undefined };
-              }
-              return clean;
-            })
-          : list;
-
-      const cache = provider.captionCache?.cache;
-      if (cache instanceof Map) {
-        for (const [id, entry] of cache) {
-          if (entry) {
-            cache.set(id, {
-              ...entry,
-              lines: sanitizeList(entry.lines),
-              builtinLines: sanitizeList(entry.builtinLines),
-              whisperLines: sanitizeList(entry.whisperLines),
-            });
-          }
-        }
-      }
-
-      if (!isCurrentGeneration) {
-        // If the user seeked away while this batch was running:
-        // Do NOT block new translations, and release translatingIdx.
-        provider.pretransFailedAt = 0;
-        if (Array.isArray(provider.translatingIdx)) {
-          provider.translatingIdx = provider.translatingIdx.filter(
-            (idx) => !lineIndices.has(idx),
-          );
-        }
-      } else {
+      // The provider discards stale responses before they can touch the cache.
+      // Never clear a newer request's pending indices or failure state here.
+      if (generation === provider.translationGeneration && sameScope(scope)) {
         for (const line of lines) {
           const current = provider.lines.find((item) => item.idx === line.idx);
-          if (
-            current?.message &&
-            !/superseded|aborted|cancelled/i.test(current.message)
-          ) {
-            provider.aiRetryCounts.set(
-              line.idx,
-              (provider.aiRetryCounts.get(line.idx) || 0) + 1,
-            );
-          } else if (current?.translation || current?.AITranslation) {
+          if (current?.message || (!current?.AITranslation &&
+              provider.pretransFailedAt !== failuresBefore)) {
+            provider.aiRetryCounts.set(line.idx, (provider.aiRetryCounts.get(line.idx) || 0) + 1);
+          } else if (current?.AITranslation) {
             provider.aiRetryCounts.delete(line.idx);
           }
         }
+        provider.event?.emit?.("changed", { current: provider.current, forceUpdate: true });
       }
     }
   };
 
+  provider.hasExhaustedTranslation = (line) =>
+    Boolean(line && isAiEngine(provider.engine) && retryScope && sameScope(retryScope) &&
+      (provider.aiRetryCounts.get(line.idx) || 0) >= 3);
+
   provider.pretranslate = (currentIndex) => {
+    syncTranslationScope();
+    if (isBuiltInMt(provider.engine)) return originalPretranslate(currentIndex);
     const isSeeking = provider.seekFirstBatch;
     if (
       provider.isDestroyed ||
@@ -460,11 +425,6 @@
       return;
     const lines = provider.lines;
     if (!lines.length || currentIndex < 0) return;
-    const engineId = provider.engine?._id || "";
-    if (provider.aiRetryEngine !== engineId) {
-      provider.aiRetryEngine = engineId;
-      provider.aiRetryCounts.clear();
-    }
     const canTranslate = (line) =>
       provider.needTranslate(line) &&
       (provider.aiRetryCounts.get(line.idx) || 0) < 3;
@@ -488,23 +448,19 @@
       const absoluteIndex = currentIndex + firstNeeded;
       const stableStart = Math.floor(absoluteIndex / batchSize) * batchSize;
       candidates = lines
-        .slice(stableStart, Math.min(lines.length, stableStart + batchSize))
+        .slice(Math.max(currentIndex, stableStart), Math.min(limit, stableStart + batchSize))
         .filter(canTranslate);
     }
     if (candidates.length) provider.dispatchTranslate(candidates);
   };
 
   provider.drivePretranslate = () => {
+    const generation = provider.translationGeneration;
+    syncTranslationScope();
     const previous = provider.lastPretransCurrent;
     const current = provider.current;
-    if (previous >= 0 && Math.abs(current - previous) > 3000) {
-      provider.translationGeneration += 1;
-      provider.aiInflightRequests = 0;
-      provider.translatingIdx = [];
-      provider.seekFirstBatch = true;
-      provider.pretransFailedAt = 0; // Clear failure lockout immediately on seek!
-      cancelGeneration();
-    }
+    if (generation === provider.translationGeneration && previous >= 0 &&
+        Math.abs(current - previous) > 3000) invalidateTranslation();
     const result = originalDrivePretranslate();
     // Streaming/text-track platforms already run this fallback from the
     // provider tick. Preload platforms (notably YouTube and Prime Video) were
@@ -565,6 +521,7 @@
     provider.aiInflightRequests = 0;
     provider.aiInflightByGeneration.clear();
     provider.aiRetryCounts.clear();
+    retryScope = undefined;
     cancelGeneration();
     if (restored) {
       provider.event?.emit?.("changed", {

@@ -6303,15 +6303,6 @@ trancy-caption-setting.lt-fa .MuiSwitch-root {
 .trancy-panel-menu .trancy-menuitem.trancy-menuitem-static:hover {
   background: rgba(0, 0, 0, 0);
 }
-.trancy-panel-menu .trancy-menuitem.trancy-menuitem-static.disabled {
-  opacity: 0.32;
-}
-.trancy-panel-menu
-  .trancy-menuitem.trancy-menuitem-static.disabled
-  .trancy-caption-keycap {
-  background: rgba(0, 0, 0, 0);
-  border: 1px solid hsla(0, 0%, 100%, 0.35);
-}
 .trancy-panel-menu .trancy-menuitem .trancy-caption-keycap {
   display: inline-flex;
   align-items: center;
@@ -6725,9 +6716,9 @@ trancy-caption-setting.lt-fa .MuiSwitch-root {
   margin: 8px 10px 4px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(255, 184, 0, 0.14);
-  border: 1px solid rgba(255, 184, 0, 0.4);
-  color: #ffce5a;
+  background: var(--cheng-surface-soft);
+  border: 1px solid var(--cheng-border);
+  color: var(--cheng-ink);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -6881,7 +6872,7 @@ trancy-caption-setting.lt-fa .MuiSwitch-root {
   border: 0 !important;
   border-radius: 0;
   background: transparent !important;
-  color: #ffb4ab !important;
+  color: var(--cheng-danger) !important;
   font:
     600 12px/1 system-ui,
     sans-serif !important;
@@ -6899,7 +6890,6 @@ trancy-caption-setting.lt-fa .MuiSwitch-root {
   .second-panel-menu-header
   .btn-back-panel-action.lexihalo-download-cancel:hover {
   background: transparent !important;
-  color: #ffd7d3 !important;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -6907,15 +6897,13 @@ trancy-caption-setting.lt-fa .MuiSwitch-root {
   .second-panel-menu-header
   .btn-back-panel-action.lexihalo-download-cancel:active {
   background: transparent !important;
-  color: #ff8f85 !important;
-  opacity: 0.82 !important;
+  text-decoration: underline;
   transform: none;
 }
 .trancy-second-panel-menu-container
   .second-panel-menu-header
   .btn-back-panel-action.lexihalo-download-cancel:focus-visible {
   outline: 0 !important;
-  color: #ffd7d3 !important;
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
@@ -15230,9 +15218,6 @@ trancy-app
   + .MuiSwitch-track {
   background-color: var(--cheng-accent) !important;
 }
-.trancy-caption-source-banner {
-  color: var(--cheng-accent, #755514);
-}
 .trancy-panel-menu
   .trancy-second-panel-menu-container
   .second-panel-menu-header
@@ -15259,20 +15244,6 @@ trancy-app
   .btn-back-panel-action:hover
   svg {
   fill: var(--cheng-accent);
-}
-.trancy-panel-menu
-  .trancy-second-panel-menu-container
-  .second-panel-menu-header
-  .btn-back-panel-action.lexihalo-download-cancel,
-.trancy-panel-menu
-  .trancy-second-panel-menu-container
-  .second-panel-menu-header
-  .btn-back-panel-action.lexihalo-download-cancel:hover,
-.trancy-panel-menu
-  .trancy-second-panel-menu-container
-  .second-panel-menu-header
-  .btn-back-panel-action.lexihalo-download-cancel:focus-visible {
-  color: var(--cheng-danger) !important;
 }
 .trancy-panel-menu .lexihalo-media-workflow-panel .lexihalo-media-note {
   color: var(--cheng-muted);
@@ -15333,6 +15304,50 @@ trancy-app
 #xt-toggle-button :is(.trancy-caption-keycap, .tc-shortcuts) {
   background: var(--cheng-surface-soft);
   border: 1px solid var(--cheng-border);
+}
+#xt-toggle-button .trancy-second-panel-menu
+  :is(.trancy-menuitem-secondary span, .trancy-panel-btn) {
+  color: var(--cheng-ink);
+}
+#xt-toggle-button .trancy-second-panel-menu :is(
+  .trancy-menuitem-secondary-active, .trancy-menuitem-engine-active,
+  .trancy-menuitem-secondary:hover, .trancy-panel-btn:hover
+) {
+  background: var(--cheng-surface-soft);
+}
+#xt-toggle-button .trancy-second-panel-menu :is(
+  .trancy-menuitem-secondary > svg, .icon-engine-check svg,
+  .trancy-menuitem-engine-active .svg-icon svg path
+) {
+  fill: var(--cheng-accent);
+}
+#xt-toggle-button .trancy-second-panel-menu .trancy-menuitem-secondary:not(.trancy-menuitem-engine-active) .svg-icon svg path {
+  fill: var(--cheng-video-muted);
+}
+#xt-toggle-button .trancy-second-panel-menu .advance-ai-tag {
+  color: var(--cheng-ink);
+  border-color: var(--cheng-video-muted);
+}
+#xt-toggle-button :is(.engine-label, .lexihalo-subtitle-export-status),
+#xt-toggle-button .trancy-menuitem-static.disabled :is(.trancy-menuitem-label, .trancy-caption-keycap) {
+  color: var(--cheng-video-muted);
+}
+#xt-toggle-button .trancy-menuitem-static.disabled .trancy-caption-keycap {
+  border: 1px dashed var(--cheng-video-muted);
+  background: transparent;
+}
+#xt-toggle-button .lexihalo-subtitle-export-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+#xt-toggle-button .lexihalo-subtitle-export-status:is([data-state="running"], [data-state="done"]) {
+  color: var(--cheng-ink);
+}
+#xt-toggle-button .lexihalo-media-action:focus-visible {
+  outline-color: var(--cheng-accent);
+}
+#xt-toggle-button :is(.trancy-panel-close-icon, .trancy-panel-btn) {
+  border-color: var(--cheng-border);
 }
 #xt-toggle-button :is(.trancy-menuitem-group, .caption-force-ai-translation) {
   border-color: var(--cheng-border);
